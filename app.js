@@ -11,7 +11,7 @@ const CONFIG = {
   routeApi: 'https://api.adsbdb.com/v0/callsign',// /{callsign}
   refreshMs: 8000,
   maxRadiusNm: 250,
-  staleProjectionCapS: 30,
+  staleProjectionCapS: 16,
   dropAfterMs: 20000,
   defaultView: { lat: 51.1, lon: 4.2, zoom: 6 }
 };
@@ -178,7 +178,7 @@ const routeCache = new Map();    // callsign -> {airline,origin,destination} | {
 let selectedHex = null, hoveredHex = null;
 let showTrails = true, showLabels = false, minAlt = 0;
 let lastFetchOk = 0, fetching = false, statusState = 'connecting', statusErr = '';
-let routeReqId = 0, currentRoutePoly = null;
+let routeReqId = 0, routeFlown = null, routeAhead = null, routeBounds = null, lastRouteUpd = 0;
 
 /* ---------- map ---------- */
 const map = L.map('map',{
@@ -264,6 +264,7 @@ function frame(){
   const now=Date.now();
   if(now-lastDraw<30) return;
   lastDraw=now;
+  if(selectedHex && now-lastRouteUpd>600){ updateRouteGeometry(); lastRouteUpd=now; }
   ctx.clearRect(0,0,cssW,cssH);
   const many = planes.size>250;
   for(const p of planes.values()){
@@ -340,7 +341,7 @@ async function loadRoute(p){
   const cs=p.flight; if(!cs) return;
   if(routeCache.has(cs)){
     const r=routeCache.get(cs);
-    if(p.hex===selectedHex){ renderDetail(); if(r&&!r.none) drawRoute(r); }
+    if(p.hex===selectedHex){ renderDetail(); if(r&&!r.none) drawRoute(r,p); }
     return;
   }
   const myReq=++routeReqId; p._routeLoading=true; renderDetail();
@@ -353,28 +354,41 @@ async function loadRoute(p){
       if(fr&&fr.origin&&fr.destination) r={airline:fr.airline,origin:fr.origin,destination:fr.destination};
     }
     routeCache.set(cs,r); p._routeLoading=false;
-    if(myReq===routeReqId && p.hex===selectedHex){ renderDetail(); if(!r.none) drawRoute(r); }
+    if(myReq===routeReqId && p.hex===selectedHex){ renderDetail(); if(!r.none) drawRoute(r,p); }
   }catch(e){
     p._routeLoading=false; routeCache.set(cs,{none:true});
     if(p.hex===selectedHex) renderDetail();
   }
 }
-function drawRoute(r){
+function drawRoute(r, p){
   clearRoute();
   const o=r.origin, d=r.destination;
   if(typeof o.latitude!=='number'||typeof d.latitude!=='number') return;
-  currentRoutePoly=L.polyline(gcPoints(o.latitude,o.longitude,d.latitude,d.longitude,80),
-    {color:'#2de2e6',weight:1.6,opacity:0.5,dashArray:'6 9',interactive:false}).addTo(routeLayer);
+  routeBounds=L.latLngBounds([o.latitude,o.longitude],[d.latitude,d.longitude]);
+  // flown leg (origin → plane) + ahead leg (plane → destination): path passes THROUGH the aircraft
+  routeFlown=L.polyline(gcPoints(o.latitude,o.longitude,p.lat,p.lon,48),
+    {color:'#5b7da6',weight:1.6,opacity:0.55,interactive:false}).addTo(routeLayer);
+  routeAhead=L.polyline(gcPoints(p.lat,p.lon,d.latitude,d.longitude,48),
+    {color:'#2de2e6',weight:2.1,opacity:0.78,dashArray:'7 8',interactive:false}).addTo(routeLayer);
   airportMarker(o.latitude,o.longitude,o.iata_code,'dep');
   airportMarker(d.latitude,d.longitude,d.iata_code,'arr');
+}
+function updateRouteGeometry(){   // keep the junction glued to the moving aircraft
+  if(!selectedHex || !routeFlown || !routeAhead) return;
+  const p=planes.get(selectedHex); if(!p) return;
+  const r=p.flight?routeCache.get(p.flight):null;
+  if(!r || r.none) return;
+  const o=r.origin, d=r.destination;
+  routeFlown.setLatLngs(gcPoints(o.latitude,o.longitude,p.lat,p.lon,48));
+  routeAhead.setLatLngs(gcPoints(p.lat,p.lon,d.latitude,d.longitude,48));
 }
 function airportMarker(lat,lon,code,kind){
   const icon=L.divIcon({className:'',iconSize:[0,0],
     html:`<div class="apt ${kind}"><span class="apt-dot"></span><span class="apt-code">${code||''}</span></div>`});
   L.marker([lat,lon],{icon,interactive:false,keyboard:false}).addTo(routeLayer);
 }
-function clearRoute(){ routeLayer.clearLayers(); currentRoutePoly=null; }
-function fitRoute(){ if(currentRoutePoly) map.fitBounds(currentRoutePoly.getBounds(),{padding:[60,60]}); }
+function clearRoute(){ routeLayer.clearLayers(); routeFlown=routeAhead=null; routeBounds=null; }
+function fitRoute(){ if(routeBounds) map.fitBounds(routeBounds,{padding:[60,60]}); }
 
 /* ---------- selection ---------- */
 function setSelected(hex){
@@ -551,8 +565,40 @@ function doSearch(q){
   else flashHint(`"${q}" not in current view`);
 }
 
+/* ---------- draggable panels ---------- */
+function makeDraggable(el, handle, key){
+  if(!el||!handle) return;
+  try{ const s=JSON.parse(localStorage.getItem(key)||'null');
+    if(s){ el.style.left=s.x+'px'; el.style.top=s.y+'px'; el.style.right='auto'; el.style.bottom='auto'; } }catch(e){}
+  let ox=0,oy=0,drag=false;
+  handle.addEventListener('pointerdown',e=>{
+    if(e.target.closest('button,input,a,select,label')) return;
+    const r=el.getBoundingClientRect();
+    el.style.left=r.left+'px'; el.style.top=r.top+'px'; el.style.right='auto'; el.style.bottom='auto';
+    ox=e.clientX-r.left; oy=e.clientY-r.top; drag=true; el.classList.add('dragging');
+    try{handle.setPointerCapture(e.pointerId);}catch(_){}
+    e.preventDefault();
+  });
+  handle.addEventListener('pointermove',e=>{
+    if(!drag) return;
+    const w=el.offsetWidth;
+    const x=Math.max(40-w, Math.min(e.clientX-ox, window.innerWidth-44));
+    const y=Math.max(6, Math.min(e.clientY-oy, window.innerHeight-44));
+    el.style.left=x+'px'; el.style.top=y+'px';
+  });
+  const end=()=>{ if(!drag)return; drag=false; el.classList.remove('dragging');
+    try{ localStorage.setItem(key,JSON.stringify({x:parseInt(el.style.left)||0,y:parseInt(el.style.top)||0})); }catch(_){} };
+  handle.addEventListener('pointerup',end);
+  handle.addEventListener('pointercancel',end);
+}
+function initDraggable(){
+  makeDraggable($('#topbar'),  $('#topbar-head'),   'st.pos.topbar');
+  makeDraggable($('#detail'),  $('#detail-head'),   'st.pos.detail');
+  makeDraggable($('#controls'),$('#controls-head'), 'st.pos.controls');
+}
+
 /* ---------- boot ---------- */
-buildHubs(); wireControls(); sizeCanvas();
+buildHubs(); wireControls(); initDraggable(); sizeCanvas();
 requestAnimationFrame(frame);
 fetchData();
 setInterval(fetchData,CONFIG.refreshMs);

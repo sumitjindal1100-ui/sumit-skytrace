@@ -10,6 +10,7 @@
 <meta property="og:type" content="website" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%2322d3ee' d='M2 16l20-7-9 20-2-8-9-5z'/%3E%3C/svg%3E" />
 <link rel="preconnect" href="https://api.airplanes.live" crossorigin />
+<link rel="preconnect" href="https://api.adsbdb.com" crossorigin />
 <link rel="preconnect" href="https://basemaps.cartocdn.com" crossorigin />
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
 <link rel="stylesheet" href="styles.css" />
@@ -17,44 +18,43 @@
 <body>
   <div id="map"></div>
 
-  <!-- LEFT COLUMN: identity, stats, selected-flight detail -->
-  <div id="left-col">
-    <header id="topbar">
-      <div class="brand">
-        <span class="brand-mark">✈</span>
-        <span class="brand-name">SKY<b>TRACE</b></span>
-        <span class="live-pill"><span class="live-dot"></span>LIVE</span>
-      </div>
-      <div class="clock"><span id="clock">--:--:--</span> UTC</div>
-      <div class="stats">
-        <div class="chip" title="Aircraft currently loaded in view">
-          <span class="chip-val" id="stat-count">—</span><span class="chip-key">in view</span>
-        </div>
-        <div class="chip" title="Airborne aircraft">
-          <span class="chip-val" id="stat-air">—</span><span class="chip-key">airborne</span>
-        </div>
-        <div class="chip" title="Aircraft on the ground">
-          <span class="chip-val" id="stat-ground">—</span><span class="chip-key">on ground</span>
-        </div>
-        <div class="chip" title="Highest altitude in view">
-          <span class="chip-val" id="stat-maxalt">—</span><span class="chip-key">max alt</span>
-        </div>
-        <div class="chip" title="Fastest ground speed in view">
-          <span class="chip-val" id="stat-fast">—</span><span class="chip-key">fastest</span>
-        </div>
-      </div>
-    </header>
+  <!-- ✈ identity + live stats (draggable) -->
+  <header id="topbar" class="panel">
+    <div class="panel-head" id="topbar-head">
+      <span class="brand-mark">✈</span>
+      <span class="brand-name">SKY<b>TRACE</b></span>
+      <span class="live-pill"><span class="live-dot"></span>LIVE</span>
+      <span class="grip" title="Drag to move">⠿</span>
+    </div>
+    <div class="clock"><span id="clock">--:--:--</span> UTC</div>
+    <div class="stats">
+      <div class="chip" title="Aircraft currently loaded in view"><span class="chip-val" id="stat-count">—</span><span class="chip-key">in view</span></div>
+      <div class="chip" title="Airborne aircraft"><span class="chip-val" id="stat-air">—</span><span class="chip-key">airborne</span></div>
+      <div class="chip" title="Aircraft on the ground"><span class="chip-val" id="stat-ground">—</span><span class="chip-key">on ground</span></div>
+      <div class="chip" title="Highest altitude in view"><span class="chip-val" id="stat-maxalt">—</span><span class="chip-key">max alt</span></div>
+      <div class="chip" title="Fastest ground speed in view"><span class="chip-val" id="stat-fast">—</span><span class="chip-key">fastest</span></div>
+    </div>
+  </header>
 
-    <section id="detail" class="hidden" aria-live="polite">
+  <!-- selected flight detail (draggable) -->
+  <section id="detail" class="panel hidden" aria-live="polite">
+    <div class="panel-head" id="detail-head">
+      <span class="grip" title="Drag to move">⠿</span>
+      <span class="panel-title">Flight detail</span>
       <button id="detail-close" title="Close (Esc)">✕</button>
-      <div id="detail-body"></div>
-    </section>
-  </div>
+    </div>
+    <div id="detail-body"></div>
+  </section>
 
-  <!-- RIGHT COLUMN: controls -->
-  <aside id="controls">
+  <!-- search / hubs / location / display (draggable) -->
+  <aside id="controls" class="panel">
+    <div class="panel-head" id="controls-head">
+      <span class="grip" title="Drag to move">⠿</span>
+      <span class="panel-title">Controls</span>
+    </div>
+
     <div class="ctl-group">
-      <label class="ctl-label">Search flight / registration</label>
+      <label class="ctl-label">🔎 Search flight / registration</label>
       <div class="search-wrap">
         <input id="search-input" type="text" placeholder="e.g. BAW123, EI-DYL, A6…" autocomplete="off" spellcheck="false" />
         <span id="search-hint"></span>
@@ -62,36 +62,36 @@
     </div>
 
     <div class="ctl-group">
-      <label class="ctl-label">Jump to a busy sky</label>
+      <label class="ctl-label">🌐 Jump to a busy sky</label>
       <div id="hub-list" class="hub-list"></div>
       <button id="btn-locate" class="btn-wide">📍 My location</button>
     </div>
 
     <div class="ctl-group">
-      <label class="ctl-label">Display</label>
+      <label class="ctl-label">🎛 Display</label>
       <label class="toggle"><input type="checkbox" id="chk-trails" checked /> <span>Flight trails</span></label>
       <label class="toggle"><input type="checkbox" id="chk-labels" /> <span>Always show callsigns</span></label>
     </div>
 
     <div class="ctl-group">
-      <label class="ctl-label">Minimum altitude: <b id="alt-slider-val">0 ft</b></label>
+      <label class="ctl-label">⬆ Minimum altitude: <b id="alt-slider-val">0 ft</b></label>
       <input id="alt-slider" type="range" min="0" max="40" step="1" value="0" />
     </div>
   </aside>
 
-  <!-- BOTTOM-LEFT: legend + attribution -->
+  <!-- altitude legend + attribution -->
   <footer id="legend">
     <div class="legend-title">Altitude</div>
     <div class="legend-bar"></div>
     <div class="legend-scale"><span>GND</span><span>10k</span><span>20k</span><span>30k</span><span>40k+ ft</span></div>
     <div class="attribution">
-      Aircraft data © <a href="https://airplanes.live" target="_blank" rel="noopener">airplanes.live</a>
-      · Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> /
-      <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>
+      Aircraft © <a href="https://airplanes.live" target="_blank" rel="noopener">airplanes.live</a>
+      · Routes © <a href="https://www.adsbdb.com" target="_blank" rel="noopener">adsbdb</a>
+      · Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OSM</a>/<a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>
     </div>
   </footer>
 
-  <!-- BOTTOM-CENTER: status pill -->
+  <!-- live status -->
   <div id="status-pill">
     <span id="status-dot" class="status-dot"></span>
     <span id="status-text">connecting…</span>
