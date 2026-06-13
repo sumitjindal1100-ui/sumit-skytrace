@@ -19,6 +19,9 @@ their position, altitude, speed, heading, type and country. Built as a single st
 - 🧭 **Heading-accurate** rotating aircraft glyphs with optional flight trails
 - 🔎 **Click any plane** for full details: callsign, registration, type, altitude, vertical rate,
   ground speed, heading, squawk, and **country derived from the ICAO 24-bit address**
+- 🛫 **Flight route & path** — for scheduled flights: departure & arrival **city + airport (IATA/ICAO)**,
+  the **airline**, a **great-circle path drawn on the map**, progress, and a **live ETA estimate**
+- 🌍 **Full ICAO country table** — aircraft nationality across ~190 worldwide allocations
 - 📊 **Live stats** — count, airborne vs. on-ground, highest, fastest
 - ⌨ **Search** by callsign / registration, and **quick-jump** to busy hubs worldwide
 - 📍 **My location** button (uses browser geolocation)
@@ -29,6 +32,7 @@ their position, altitude, speed, heading, type and country. Built as a single st
 | Piece | Choice | Why |
 |------|--------|-----|
 | **Flight data** | [airplanes.live](https://airplanes.live) `v2/point` API | Free, no key, and the only major feed that sends `Access-Control-Allow-Origin: *`, so the browser can call it directly — no proxy needed. |
+| **Routes** | [adsbdb.com](https://www.adsbdb.com) `v0/callsign` API | Free, no key, CORS-enabled. Maps a callsign → origin/destination airports + airline. |
 | **Map** | [Leaflet](https://leafletjs.com) + [CARTO](https://carto.com) dark basemap | Free tiles, no key. |
 | **Rendering** | Custom `<canvas>` overlay | Draws hundreds of rotating, glowing aircraft at ~30 fps. |
 | **Hosting** | GitHub Pages | A pure static site needs no server, so free static hosting just works. |
@@ -64,7 +68,8 @@ git push -u origin main
 - Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, tiles © [CARTO](https://carto.com/attributions).
 - Coverage is community/crowdsourced ADS-B: excellent over land, sparser over open ocean. Each query
   covers up to a 250 nm radius around the map centre. Data is **not for navigation**.
-- Country is inferred from the ICAO 24-bit address block (major allocations); rare blocks show as *Unknown*.
+- Country is inferred from the ICAO 24-bit address block (full standard allocation table, ~190 entries); a few rare blocks may show as *Unknown*.
+- **Routes** come from adsbdb's crowd-built database — most scheduled airline flights resolve; private/charter/GA flights often won't. The **ETA is an estimate** (distance-to-go ÷ current ground speed) — live, not an official schedule. Exact scheduled departure/arrival times and onward aircraft rotations require a **paid** flight-data API (e.g. FlightAware) and are intentionally omitted to stay zero-cost.
 
 ## License
 
