@@ -4,7 +4,7 @@ A real-time, FlightRadar-style radar map that shows aircraft flying across the s
 their position, altitude, speed, heading, type and country. Built as a single static web app with
 **zero cost, no API keys, and no backend server**.
 
-> **Live demo:** _enable GitHub Pages to get your link → `https://<your-username>.github.io/skytrace/`_
+> **Live demo:** <https://sumitjindal1100-ui.github.io/sumit-skytrace/> · One of seven projects in my portfolio: <https://sumitjindal1100-ui.github.io/>
 
 <!-- Tip: drop a screenshot at docs/screenshot.png and uncomment the line below -->
 <!-- ![SkyTrace screenshot](docs/screenshot.png) -->
